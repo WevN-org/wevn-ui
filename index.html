@@ -123,7 +123,7 @@
 </head>
 <body class="flex h-screen overflow-hidden">
     <!-- Sidebar -->
-    <aside id="sidebar" class="sidebar flex flex-col border-r border-gray-200">
+    <aside id="sidebar" class="sidebar flex-col border-r border-gray-200 hidden md:flex">
         <!-- Sidebar Header -->
         <button id="toggle-sidebar-btn" class="logo-toggle-button">
             <h1 id="app-title" class="text-3xl font-extrabold text-gray-800 transition-opacity duration-300">WevN</h1>
@@ -175,9 +175,15 @@
 
     <!-- Main Content Area -->
     <main class="main-content">
+        <!-- Mobile Sidebar Toggle -->
+        <button id="mobile-sidebar-toggle" class="md:hidden p-4 text-gray-500 hover:text-gray-700 transition-colors duration-200">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+        </button>
         <!-- Main Query View -->
         <div id="query-view" class="h-full flex flex-col" style="display: flex;">
-            <div class="p-8 pb-4 flex flex-col space-y-6">
+            <div class="p-4 md:p-8 md:pb-4 flex flex-col space-y-4 md:space-y-6">
                 <!-- Integrated search component -->
                 <div class="relative flex border border-gray-300 rounded-xl shadow-sm focus-within:ring-4 focus-within:ring-blue-200 transition-all duration-200 overflow-hidden">
                     <input type="text" placeholder="Ask a question..." class="flex-grow p-4 focus:outline-none border-r border-gray-300">
@@ -190,7 +196,7 @@
                     </span>
                 </div>
 
-                <div class="bg-white p-6 rounded-xl shadow-md min-h-[120px] transition-all duration-200 hover:shadow-lg">
+                <div class="bg-white p-4 md:p-6 rounded-xl shadow-md min-h-[120px] transition-all duration-200 hover:shadow-lg">
                     <p class="text-base text-gray-700 leading-relaxed">
                         Your textual answer will appear here, providing a detailed summary of the retrieved information.
                     </p>
@@ -206,22 +212,23 @@
         </div>
 
         <!-- Concept Management View -->
-        <div id="concept-management-view" class="h-full flex flex-col p-8" style="display:none;">
-            <div class="flex items-center justify-between mb-6">
-                <div class="flex items-center space-x-4">
+        <div id="concept-management-view" class="h-full flex flex-col p-4 md:p-8" style="display:none;">
+            <div class="flex items-center justify-between mb-4 md:mb-6">
+                <div class="flex items-center space-x-2 md:space-x-4">
                     <button id="back-to-query-btn" class="text-gray-500 hover:text-gray-700 transition-colors duration-200">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
                         </svg>
                     </button>
-                    <h2 id="concept-view-title" class="text-2xl font-bold text-gray-800">Domain Name</h2>
+                    <h2 id="concept-view-title" class="text-xl md:text-2xl font-bold text-gray-800">Domain Name</h2>
                 </div>
-                <button id="add-concept-btn" class="px-4 py-2 text-white bg-green-500 rounded-xl shadow-md hover:bg-green-600 transition-colors duration-200">
-                    + Add Concept
+                <button id="add-concept-btn" class="px-3 md:px-4 py-2 text-white bg-green-500 rounded-xl shadow-md hover:bg-green-600 transition-colors duration-200">
+                    <span class="hidden md:inline">+ Add Concept</span>
+                    <span class="md:hidden">+</span>
                 </button>
             </div>
             
-            <div class="flex flex-col md:flex-row md:items-center justify-between mb-6 space-y-4 md:space-y-0">
+            <div class="flex flex-col md:flex-row md:items-center justify-between mb-4 md:mb-6 space-y-4 md:space-y-0">
                 <!-- Tab Bar -->
                 <div class="flex flex-grow justify-start space-x-2 border-b border-gray-300">
                     <button class="px-4 py-2 text-sm font-medium border-b-2 transition-colors duration-200 tab-btn" data-tab="all">All</button>
@@ -327,6 +334,7 @@
             const conceptViewTitle = document.getElementById('concept-view-title');
             const conceptList = document.getElementById('concept-list');
             const addConceptBtn = document.getElementById('add-concept-btn');
+            const addConceptBtnText = addConceptBtn.querySelector('span:not(.md\\:hidden)');
             const conceptSearchInput = document.getElementById('concept-search');
             const conceptTabButtons = document.querySelectorAll('.tab-btn');
             
@@ -342,6 +350,10 @@
             const conceptModalInputDesc = document.getElementById('concept-modal-input-description');
             const conceptModalOkBtn = document.getElementById('concept-modal-ok');
             const conceptModalCancelBtn = document.getElementById('concept-modal-cancel');
+            
+            const mobileSidebarToggle = document.getElementById('mobile-sidebar-toggle');
+            const mobileSidebar = document.getElementById('sidebar');
+
 
             // Helper function to find a concept and its category
             const findConceptAndCategory = (domainId, conceptId) => {
@@ -353,6 +365,17 @@
                     }
                 }
                 return { category: null, concept: null };
+            };
+
+            const truncateDomainName = (name) => {
+                if (window.innerWidth < 500) {
+                    const words = name.split(' ');
+                    if (words.length > 1) {
+                        return words.map(word => word.charAt(0)).join('');
+                    }
+                    return name.substring(0, 5) + '...';
+                }
+                return name;
             };
             
             // Function to render the list of domains
@@ -479,7 +502,7 @@
                 state.domains.forEach(domain => {
                     const option = document.createElement('option');
                     option.value = domain.id;
-                    option.textContent = domain.name;
+                    option.textContent = truncateDomainName(domain.name); // Apply truncation here
                     queryDomainSelect.appendChild(option);
                 });
                 
@@ -729,6 +752,14 @@
             collapsedSearchBtn.addEventListener('click', () => {
                 toggleSidebarBtn.click();
             });
+
+            // Mobile sidebar logic
+            mobileSidebarToggle.addEventListener('click', () => {
+                sidebar.classList.toggle('hidden');
+            });
+
+            // Handle window resize for dynamic truncation
+            window.addEventListener('resize', renderMainContent);
 
             // Initial render
             renderMainContent();
