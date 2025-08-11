@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WevN - Knowledge Explorer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+        }
+        .sidebar {
+            width: 320px;
+            background-color: #ffffff;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+            transition: all 0.3s ease;
+            padding: 1rem 2rem 2rem;
+        }
+        .sidebar.collapsed {
+            width: 80px;
+            padding: 8px;
+        }
+        .main-content {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .graph-container {
+            flex-grow: 1;
+            position: relative;
+            background-color: #f9fafb;
+            border-radius: 0.75rem;
+            margin: 1.5rem;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+            overflow: hidden;
+        }
+        .d3-placeholder {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #d1d5db;
+            font-size: 1.5rem;
+            text-align: center;
+        }
+        /* Modal styles */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background-color: #ffffff;
+            padding: 1.5rem;
+            border-radius: 1rem;
+            width: 90%;
+            max-width: 400px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+        }
+        /* Custom scrollbar for concept list */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f3f4f6;
+            border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+            border: 2px solid #f3f4f6;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .logo-toggle-button {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            cursor: pointer;
+            padding: 1rem 0;
+            border-radius: 0.5rem;
+            transition: all 0.2s ease-in-out;
+        }
+
+        .logo-toggle-button.collapsed {
+            flex-direction: column-reverse;
+            padding: 0.5rem;
+            border: 1px solid #d1e1f1;
+            background-color: #e3f2ff;
+        }
+        .logo-toggle-button.collapsed h1 {
+            opacity: 0;
+            width: 0;
+            margin-right: 0;
+            overflow: hidden;
+        }
+        .logo-toggle-button.collapsed img {
+            margin: 0 !important;
+            margin: 0.5rem 0 !important;
+        }
+        .account-link-expanded {
+            justify-content: flex-start;
+            space-x-3: 1;
+        }
+        .account-link-collapsed {
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar flex flex-col border-r border-gray-200">
+        <!-- Sidebar Header -->
+        <button id="toggle-sidebar-btn" class="logo-toggle-button">
+            <h1 id="app-title" class="text-3xl font-extrabold text-gray-800 transition-opacity duration-300">WevN</h1>
+            <img src="logo.png" alt="WevN Logo" class="h-8 sidebar-logo mr-2">
+        </button>
+
+        <!-- Collapsed Search Icon (only visible when collapsed) -->
+        <button id="collapsed-search-btn" class="hidden my-4 mx-auto w-12 h-12 flex items-center justify-center text-gray-500 hover:text-blue-500 rounded-lg transition-colors duration-200 border border-gray-300">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+        </button>
+        
+        <!-- Domain Management -->
+        <div id="domain-management-container" class="mb-6">
+            <div class="flex items-center justify-between mb-3">
+                <span class="block text-sm font-medium text-gray-700">Domains</span>
+                <button id="new-domain-btn" class="text-blue-500 hover:text-blue-600 transition-colors duration-200 text-sm font-medium">
+                    + New Domain
+                </button>
+            </div>
+            
+            <div class="relative mb-4">
+                <input type="text" id="domain-search" placeholder="Search domains..." class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+            </div>
+
+            <ul id="domain-list" class="space-y-2 custom-scrollbar overflow-y-auto max-h-[300px]">
+                <!-- Domain list items will be populated here by JS -->
+            </ul>
+        </div>
+        
+        <div id="sidebar-placeholder" class="flex-grow flex items-center justify-center text-gray-400 opacity-60">
+            <p class="text-center">Additional settings or domains will appear here.</p>
+        </div>
+        
+        <!-- Account Icon -->
+        <div id="account-container" class="mt-auto p-4 border-t border-gray-200">
+            <a href="#" id="account-link" class="flex items-center space-x-3 text-gray-600 hover:text-blue-500 transition-colors duration-200">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span id="account-text" class="font-medium">Account</span>
+            </a>
+        </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+        <!-- Main Query View -->
+        <div id="query-view" class="h-full flex flex-col" style="display: flex;">
+            <div class="p-8 pb-4 flex flex-col space-y-6">
+                <!-- Integrated search component -->
+                <div class="relative flex border border-gray-300 rounded-xl shadow-sm focus-within:ring-4 focus-within:ring-blue-200 transition-all duration-200 overflow-hidden">
+                    <input type="text" placeholder="Ask a question..." class="flex-grow p-4 focus:outline-none border-r border-gray-300">
+                    <select id="query-domain-select" class="bg-white pl-4 pr-16 py-4 text-gray-700 font-medium focus:outline-none appearance-none"></select>
+                    <!-- Custom chevron icon for styling consistency -->
+                    <span class="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </span>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-md min-h-[120px] transition-all duration-200 hover:shadow-lg">
+                    <p class="text-base text-gray-700 leading-relaxed">
+                        Your textual answer will appear here, providing a detailed summary of the retrieved information.
+                    </p>
+                </div>
+            </div>
+            <div class="graph-container">
+                <div class="d3-placeholder">
+                    Interactive D3.js Graph Visualization
+                    <p class="text-sm mt-3">Nodes and edges will be rendered here based on your query.</p>
+                </div>
+                <!-- D3.js will render the SVG inside this div -->
+            </div>
+        </div>
+
+        <!-- Concept Management View -->
+        <div id="concept-management-view" class="h-full flex flex-col p-8" style="display:none;">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center space-x-4">
+                    <button id="back-to-query-btn" class="text-gray-500 hover:text-gray-700 transition-colors duration-200">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                        </svg>
+                    </button>
+                    <h2 id="concept-view-title" class="text-2xl font-bold text-gray-800">Domain Name</h2>
+                </div>
+                <button id="add-concept-btn" class="px-4 py-2 text-white bg-green-500 rounded-xl shadow-md hover:bg-green-600 transition-colors duration-200">
+                    + Add Concept
+                </button>
+            </div>
+            
+            <div class="flex flex-col md:flex-row md:items-center justify-between mb-6 space-y-4 md:space-y-0">
+                <!-- Tab Bar -->
+                <div class="flex flex-grow justify-start space-x-2 border-b border-gray-300">
+                    <button class="px-4 py-2 text-sm font-medium border-b-2 transition-colors duration-200 tab-btn" data-tab="all">All</button>
+                    <button class="px-4 py-2 text-sm font-medium border-b-2 transition-colors duration-200 tab-btn" data-tab="favourites">Favourites</button>
+                    <button class="px-4 py-2 text-sm font-medium border-b-2 transition-colors duration-200 tab-btn" data-tab="history">History</button>
+                </div>
+
+                <div class="relative">
+                    <input type="text" id="concept-search" placeholder="Search concepts..." class="w-full md:w-64 pl-10 pr-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                </div>
+            </div>
+
+            <div id="concept-list" class="flex-grow space-y-4 custom-scrollbar overflow-y-auto">
+                <!-- Concepts will be rendered here by JS -->
+            </div>
+        </div>
+    </main>
+
+    <!-- Custom Modal for general user input (domains) -->
+    <div id="domain-modal" class="modal">
+        <div class="modal-content rounded-xl p-6">
+            <h3 id="domain-modal-title" class="text-lg font-bold mb-4"></h3>
+            <input type="text" id="domain-modal-input" class="w-full p-3 border border-gray-300 rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <div class="flex justify-end space-x-2">
+                <button id="domain-modal-cancel" class="px-4 py-2 text-gray-700 bg-gray-200 rounded-lg hover:bg-gray-300">Cancel</button>
+                <button id="domain-modal-ok" class="px-4 py-2 text-white bg-blue-500 rounded-lg hover:bg-blue-600">OK</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Custom Modal for concept management -->
+    <div id="concept-modal" class="modal">
+        <div class="modal-content rounded-xl p-6">
+            <h3 id="concept-modal-title" class="text-lg font-bold mb-4"></h3>
+            <div class="space-y-4">
+                <input type="text" id="concept-modal-input-title" placeholder="Concept Title" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <textarea id="concept-modal-input-description" placeholder="Description..." rows="4" class="w-full p-3 border border-gray-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+            </div>
+            <div class="flex justify-end space-x-2 mt-6">
+                <button id="concept-modal-cancel" class="px-4 py-2 text-gray-700 bg-gray-200 rounded-lg hover:bg-gray-300">Cancel</button>
+                <button id="concept-modal-ok" class="px-4 py-2 text-white bg-blue-500 rounded-lg hover:bg-blue-600">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Minimal JS to handle the app logic -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Initial state for the application
+            const state = {
+                domains: [
+                    { id: 1, name: 'Personal Knowledge' },
+                    { id: 2, name: 'Project A Documentation' },
+                ],
+                concepts: {
+                    1: [
+                        { id: 101, name: 'Favourites', type: 'category', subConcepts: [
+                            { id: 1, title: 'What is a closure?', description: 'A closure is a function bundled together with references to its surrounding state.' },
+                            { id: 2, title: 'React Hooks', description: 'Functional components can use state and other React features without writing a class.' }
+                        ] },
+                        { id: 102, name: 'History', type: 'category', subConcepts: [
+                            { id: 3, title: 'What are promises?', description: 'A Promise is a proxy for a value not necessarily known when the promise is created.' },
+                            { id: 4, title: 'Async/Await syntax', description: 'A modern way to handle asynchronous operations in JavaScript.' }
+                        ] }
+                    ],
+                    2: [
+                        { id: 201, name: 'API Endpoints', type: 'category', subConcepts: [
+                            { id: 5, title: 'GET /users', description: 'Endpoint to retrieve a list of all users.' }
+                        ] }
+                    ]
+                },
+                selectedDomainId: null,
+                activeQueryDomainId: null,
+                currentView: 'query',
+                domainSearchQuery: '',
+                conceptSearchQuery: '',
+                activeConceptTab: 'all', // New state for the active tab
+                sidebarCollapsed: false
+            };
+
+            const sidebar = document.getElementById('sidebar');
+            const toggleSidebarBtn = document.getElementById('toggle-sidebar-btn');
+            const appTitle = document.getElementById('app-title');
+            const sidebarLogo = document.querySelector('.sidebar-logo');
+            const domainManagementContainer = document.getElementById('domain-management-container');
+            const sidebarPlaceholder = document.getElementById('sidebar-placeholder');
+            const accountContainer = document.getElementById('account-container');
+            const accountLink = document.getElementById('account-link');
+            const accountText = document.getElementById('account-text');
+            const collapsedSearchBtn = document.getElementById('collapsed-search-btn');
+
+            const domainList = document.getElementById('domain-list');
+            const newDomainBtn = document.getElementById('new-domain-btn');
+            const domainSearchInput = document.getElementById('domain-search');
+            
+            const backToQueryBtn = document.getElementById('back-to-query-btn');
+            const queryView = document.getElementById('query-view');
+            const queryDomainSelect = document.getElementById('query-domain-select');
+            const conceptManagementView = document.getElementById('concept-management-view');
+            const conceptViewTitle = document.getElementById('concept-view-title');
+            const conceptList = document.getElementById('concept-list');
+            const addConceptBtn = document.getElementById('add-concept-btn');
+            const conceptSearchInput = document.getElementById('concept-search');
+            const conceptTabButtons = document.querySelectorAll('.tab-btn');
+            
+            const domainModal = document.getElementById('domain-modal');
+            const domainModalTitle = document.getElementById('domain-modal-title');
+            const domainModalInput = document.getElementById('domain-modal-input');
+            const domainModalOkBtn = document = document.getElementById('domain-modal-ok');
+            const domainModalCancelBtn = document.getElementById('domain-modal-cancel');
+
+            const conceptModal = document.getElementById('concept-modal');
+            const conceptModalTitle = document.getElementById('concept-modal-title');
+            const conceptModalInputTitle = document.getElementById('concept-modal-input-title');
+            const conceptModalInputDesc = document.getElementById('concept-modal-input-description');
+            const conceptModalOkBtn = document.getElementById('concept-modal-ok');
+            const conceptModalCancelBtn = document.getElementById('concept-modal-cancel');
+
+            // Helper function to find a concept and its category
+            const findConceptAndCategory = (domainId, conceptId) => {
+                const categories = state.concepts[domainId] || [];
+                for (const category of categories) {
+                    const concept = category.subConcepts.find(c => c.id === conceptId);
+                    if (concept) {
+                        return { category, concept };
+                    }
+                }
+                return { category: null, concept: null };
+            };
+            
+            // Function to render the list of domains
+            const renderDomains = () => {
+                domainList.innerHTML = '';
+                const filteredDomains = state.domains.filter(domain => 
+                    domain.name.toLowerCase().includes(state.domainSearchQuery.toLowerCase())
+                );
+                
+                if (filteredDomains.length > 0) {
+                    filteredDomains.forEach(domain => {
+                        const li = document.createElement('li');
+                        const isActive = state.selectedDomainId === domain.id;
+                        li.className = `flex items-center justify-between p-3 rounded-lg transition-colors duration-200 cursor-pointer ${isActive ? 'bg-blue-100' : 'bg-gray-100 hover:bg-gray-200'}`;
+                        li.dataset.id = domain.id;
+                        li.innerHTML = `
+                            <span class="text-sm font-medium text-gray-700">${domain.name}</span>
+                            <div class="flex space-x-2">
+                                <button class="text-gray-400 hover:text-blue-500 transition-colors duration-200 edit-domain-btn" data-id="${domain.id}">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                    </svg>
+                                </button>
+                                <button class="text-gray-400 hover:text-red-500 transition-colors duration-200 delete-domain-btn" data-id="${domain.id}">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    </svg>
+                                </button>
+                            </div>
+                        `;
+                        domainList.appendChild(li);
+                    });
+                } else if (state.domainSearchQuery) {
+                    const li = document.createElement('li');
+                    li.className = "p-3 text-sm text-gray-500";
+                    li.innerHTML = `
+                        No results for "${state.domainSearchQuery}". 
+                        <button class="text-blue-500 hover:text-blue-600 font-medium create-domain-link" data-name="${state.domainSearchQuery}">
+                            Create new?
+                        </button>
+                    `;
+                    domainList.appendChild(li);
+                }
+            };
+
+            // Function to render the tabs
+            const renderTabs = () => {
+                conceptTabButtons.forEach(btn => {
+                    if (btn.dataset.tab === state.activeConceptTab) {
+                        btn.classList.add('text-blue-600', 'border-blue-600');
+                        btn.classList.remove('text-gray-500', 'border-transparent');
+                    } else {
+                        btn.classList.remove('text-blue-600', 'border-blue-600');
+                        btn.classList.add('text-gray-500', 'border-transparent');
+                    }
+                });
+            };
+
+            // Function to render the concepts for the selected domain
+            const renderConcepts = () => {
+                conceptList.innerHTML = '';
+                if (!state.selectedDomainId) return;
+
+                const selectedDomain = state.domains.find(d => d.id === state.selectedDomainId);
+                conceptViewTitle.textContent = selectedDomain ? selectedDomain.name : 'Unknown Domain';
+
+                const conceptsByTab = {};
+                state.concepts[state.selectedDomainId].forEach(category => {
+                    conceptsByTab[category.name.toLowerCase()] = category.subConcepts;
+                });
+                
+                let conceptsToDisplay = [];
+                if (state.activeConceptTab === 'all') {
+                    conceptsToDisplay = Object.values(conceptsByTab).flat();
+                } else {
+                    conceptsToDisplay = conceptsByTab[state.activeConceptTab] || [];
+                }
+
+                const filteredConcepts = conceptsToDisplay.filter(concept =>
+                    concept.title.toLowerCase().includes(state.conceptSearchQuery.toLowerCase()) ||
+                    concept.description.toLowerCase().includes(state.conceptSearchQuery.toLowerCase())
+                );
+                
+                if (filteredConcepts.length > 0) {
+                    filteredConcepts.forEach(concept => {
+                        const conceptCard = document.createElement('div');
+                        conceptCard.className = "bg-white p-4 rounded-xl shadow-md transition-all duration-200 hover:shadow-lg";
+                        conceptCard.innerHTML = `
+                            <div class="flex items-center justify-between mb-2">
+                                <h4 class="font-semibold text-lg text-gray-800">${concept.title}</h4>
+                                <div class="flex space-x-2">
+                                    <button class="text-gray-400 hover:text-blue-500 transition-colors duration-200 edit-concept-btn" data-id="${concept.id}">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                        </svg>
+                                    </button>
+                                    <button class="text-gray-400 hover:text-red-500 transition-colors duration-200 delete-concept-btn" data-id="${concept.id}">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <p class="text-sm text-gray-600">${concept.description}</p>
+                        `;
+                        conceptList.appendChild(conceptCard);
+                    });
+                } else if (state.conceptSearchQuery) {
+                    const noResultsCard = document.createElement('div');
+                    noResultsCard.className = "bg-white p-6 rounded-xl shadow-md text-center text-gray-500";
+                    noResultsCard.innerHTML = `
+                        <p class="mb-2">No concepts found for "${state.conceptSearchQuery}".</p>
+                        <button class="text-blue-500 hover:text-blue-600 font-medium create-concept-link" data-name="${state.conceptSearchQuery}">
+                            Create new concept?
+                        </button>
+                    `;
+                    conceptList.appendChild(noResultsCard);
+                }
+            };
+
+            // Function to render the domain select dropdown
+            const renderQueryDomainSelect = () => {
+                queryDomainSelect.innerHTML = '';
+                state.domains.forEach(domain => {
+                    const option = document.createElement('option');
+                    option.value = domain.id;
+                    option.textContent = domain.name;
+                    queryDomainSelect.appendChild(option);
+                });
+                
+                // Set the default selected domain
+                if (state.domains.length > 0) {
+                    state.activeQueryDomainId = state.domains[0].id;
+                    queryDomainSelect.value = state.activeQueryDomainId;
+                }
+            };
+
+            // Function to show/hide the correct main content view
+            const renderMainContent = () => {
+                if (state.currentView === 'concept-management') {
+                    queryView.style.display = 'none';
+                    conceptManagementView.style.display = 'flex';
+                    renderConcepts();
+                    renderTabs();
+                } else {
+                    queryView.style.display = 'flex';
+                    conceptManagementView.style.display = 'none';
+                    renderQueryDomainSelect(); // Render the dropdown for the query view
+                }
+                renderDomains(); // Rerender sidebar to highlight active domain
+            };
+
+            // Simple modal control functions
+            const showDomainModal = (title, placeholder, initialValue = '') => {
+                return new Promise((resolve) => {
+                    domainModalTitle.textContent = title;
+                    domainModalInput.placeholder = placeholder;
+                    domainModalInput.value = initialValue;
+                    domainModal.style.display = 'flex';
+
+                    domainModalOkBtn.onclick = () => {
+                        domainModal.style.display = 'none';
+                        resolve(domainModalInput.value);
+                    };
+
+                    domainModalCancelBtn.onclick = () => {
+                        domainModal.style.display = 'none';
+                        resolve(null);
+                    };
+                });
+            };
+
+            const showConceptModal = (title, initialTitle = '', initialDesc = '') => {
+                return new Promise((resolve) => {
+                    conceptModalTitle.textContent = title;
+                    conceptModalInputTitle.value = initialTitle;
+                    conceptModalInputDesc.value = initialDesc;
+                    conceptModal.style.display = 'flex';
+
+                    conceptModalOkBtn.onclick = () => {
+                        conceptModal.style.display = 'none';
+                        resolve({
+                            title: conceptModalInputTitle.value,
+                            description: conceptModalInputDesc.value
+                        });
+                    };
+
+                    conceptModalCancelBtn.onclick = () => {
+                        conceptModal.style.display = 'none';
+                        resolve(null);
+                    };
+                });
+            };
+
+            // Event listener for the "New Domain" button
+            newDomainBtn.addEventListener('click', async () => {
+                const newName = await showDomainModal('Create New Domain', 'Enter domain name...');
+                if (newName) {
+                    const newId = state.domains.length > 0 ? Math.max(...state.domains.map(d => d.id)) + 1 : 1;
+                    state.domains.push({ id: newId, name: newName });
+                    state.concepts[newId] = [
+                        { id: 101, name: 'Favourites', type: 'category', subConcepts: [] },
+                        { id: 102, name: 'History', type: 'category', subConcepts: [] }
+                    ];
+                    state.domainSearchQuery = '';
+                    renderDomains();
+                }
+            });
+
+            // Event listener for domain list clicks
+            domainList.addEventListener('click', async (e) => {
+                const target = e.target.closest('button, li');
+                if (!target) return;
+                
+                if (target.classList.contains('create-domain-link')) {
+                    const domainName = target.dataset.name;
+                    const newName = await showDomainModal('Create New Domain', 'Enter domain name...', domainName);
+                    if (newName) {
+                        const newId = state.domains.length > 0 ? Math.max(...state.domains.map(d => d.id)) + 1 : 1;
+                        state.domains.push({ id: newId, name: newName });
+                        state.concepts[newId] = [
+                            { id: 101, name: 'Favourites', type: 'category', subConcepts: [] },
+                            { id: 102, name: 'History', type: 'category', subConcepts: [] }
+                        ];
+                        state.domainSearchQuery = '';
+                        renderDomains();
+                    }
+                } else {
+                    const domainId = parseInt(target.dataset.id);
+                    if (target.tagName === 'LI') {
+                        state.selectedDomainId = domainId;
+                        state.currentView = 'concept-management';
+                        state.conceptSearchQuery = '';
+                        state.activeConceptTab = 'all';
+                        renderMainContent();
+                    } else if (target.classList.contains('delete-domain-btn')) {
+                        const confirmed = await showDomainModal('Delete Domain', 'Type "DELETE" to confirm');
+                        if (confirmed && confirmed.toUpperCase() === 'DELETE') {
+                            state.domains = state.domains.filter(d => d.id !== domainId);
+                            delete state.concepts[domainId];
+                            state.selectedDomainId = null;
+                            state.currentView = 'query';
+                            renderMainContent();
+                        }
+                    } else if (target.classList.contains('edit-domain-btn')) {
+                        const domainToEdit = state.domains.find(d => d.id === domainId);
+                        if (domainToEdit) {
+                            const newName = await showDomainModal('Edit Domain', 'Enter new name...', domainToEdit.name);
+                            if (newName) {
+                                domainToEdit.name = newName;
+                                renderDomains();
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Event listener for domain search input
+            domainSearchInput.addEventListener('input', (e) => {
+                state.domainSearchQuery = e.target.value;
+                renderDomains();
+            });
+
+            // Event listener for adding new concepts
+            addConceptBtn.addEventListener('click', async () => {
+                const conceptsForDomain = state.concepts[state.selectedDomainId] || [];
+                // Add to 'Favourites' tab by default
+                const defaultCategory = conceptsForDomain.find(c => c.name === 'Favourites');
+                if (!defaultCategory) {
+                    alert('Could not find a default category to add to.');
+                    return;
+                }
+
+                const newConceptData = await showConceptModal('Add New Concept');
+                if (newConceptData) {
+                    const allSubconcepts = conceptsForDomain.flatMap(cat => cat.subConcepts);
+                    const newId = allSubconcepts.length > 0 ? Math.max(...allSubconcepts.map(c => c.id)) + 1 : 1;
+                    
+                    defaultCategory.subConcepts.push({ id: newId, ...newConceptData });
+                    renderConcepts();
+                }
+            });
+
+            // Event listener for concept search input
+            conceptSearchInput.addEventListener('input', (e) => {
+                state.conceptSearchQuery = e.target.value;
+                renderConcepts();
+            });
+
+            // Event listener for query domain select
+            queryDomainSelect.addEventListener('change', (e) => {
+                state.activeQueryDomainId = parseInt(e.target.value);
+            });
+            
+            // Event delegation for tabs and concepts
+            conceptManagementView.addEventListener('click', async (e) => {
+                const target = e.target.closest('button');
+                if (!target) return;
+
+                if (target.classList.contains('tab-btn')) {
+                    state.activeConceptTab = target.dataset.tab;
+                    renderConcepts();
+                    renderTabs();
+                } else if (target.classList.contains('create-concept-link')) {
+                    const conceptName = target.dataset.name;
+                    const newConceptData = await showConceptModal('Add New Concept', conceptName);
+                    const defaultCategory = state.concepts[state.selectedDomainId].find(c => c.name === 'Favourites');
+                    if (newConceptData && defaultCategory) {
+                        const allSubconcepts = state.concepts[state.selectedDomainId].flatMap(cat => cat.subConcepts);
+                        const newId = allSubconcepts.length > 0 ? Math.max(...allSubconcepts.map(c => c.id)) + 1 : 1;
+                        defaultCategory.subConcepts.push({ id: newId, ...newConceptData });
+                        state.conceptSearchQuery = '';
+                        renderConcepts();
+                    }
+                } else {
+                    const conceptId = parseInt(target.dataset.id);
+                    const { category, concept } = findConceptAndCategory(state.selectedDomainId, conceptId);
+
+                    if (!category || !concept) return;
+
+                    if (target.classList.contains('delete-concept-btn')) {
+                        const confirmed = await showDomainModal('Delete Concept', 'Type "DELETE" to confirm');
+                        if (confirmed && confirmed.toUpperCase() === 'DELETE') {
+                            category.subConcepts = category.subConcepts.filter(c => c.id !== conceptId);
+                            renderConcepts();
+                        }
+                    } else if (target.classList.contains('edit-concept-btn')) {
+                        const newConceptData = await showConceptModal('Edit Concept', concept.title, concept.description);
+                        if (newConceptData) {
+                            concept.title = newConceptData.title;
+                            concept.description = newConceptData.description;
+                            renderConcepts();
+                        }
+                    }
+                }
+            });
+
+            // Event listener for the "Back to Query" button
+            backToQueryBtn.addEventListener('click', () => {
+                state.selectedDomainId = null;
+                state.currentView = 'query';
+                state.conceptSearchQuery = ''; // Clear search bar on view switch
+                renderMainContent();
+            });
+
+            // Sidebar toggle logic
+            toggleSidebarBtn.addEventListener('click', () => {
+                state.sidebarCollapsed = !state.sidebarCollapsed;
+                sidebar.classList.toggle('collapsed');
+                toggleSidebarBtn.classList.toggle('collapsed');
+                if (state.sidebarCollapsed) {
+                    appTitle.classList.add('hidden');
+                    sidebarLogo.classList.remove('mr-2');
+                    sidebarLogo.classList.add('mx-auto');
+                    domainManagementContainer.classList.add('hidden');
+                    sidebarPlaceholder.classList.add('hidden');
+                    accountLink.classList.remove('space-x-3');
+                    accountLink.classList.add('justify-center');
+                    accountText.classList.add('hidden');
+                    collapsedSearchBtn.classList.remove('hidden');
+                } else {
+                    appTitle.classList.remove('hidden');
+                    sidebarLogo.classList.remove('mx-auto');
+                    sidebarLogo.classList.add('mr-2');
+                    domainManagementContainer.classList.remove('hidden');
+                    sidebarPlaceholder.classList.remove('hidden');
+                    accountLink.classList.add('space-x-3');
+                    accountLink.classList.remove('justify-center');
+                    accountText.classList.remove('hidden');
+                    collapsedSearchBtn.classList.add('hidden');
+                }
+            });
+
+            collapsedSearchBtn.addEventListener('click', () => {
+                toggleSidebarBtn.click();
+            });
+
+            // Initial render
+            renderMainContent();
+        });
+    </script>
+</body>
+</html>
